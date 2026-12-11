@@ -12,7 +12,10 @@ import org.springframework.core.io.Resource;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -47,10 +50,16 @@ public class DocumentIngestionService {
             log.info("Starting document ingestion for materialId={}, file={}", materialId, material.getFileName());
             Resource fileResource = fileStorageService.loadAsResource(material.getStoragePath());
 
-            boolean isPptx = material.getFileName() != null && material.getFileName().toLowerCase().endsWith(".pptx");
+            String lowerName = material.getFileName() != null ? material.getFileName().toLowerCase() : "";
             List<Document> pages;
-            if (isPptx) {
+            if (lowerName.endsWith(".pptx")) {
                 pages = pptxDocumentExtractor.extractSlides(fileResource);
+            } else if (lowerName.endsWith(".txt")) {
+                String text = fileResource.getContentAsString(StandardCharsets.UTF_8);
+                Map<String, Object> meta = new HashMap<>();
+                meta.put("page_number", 1);
+                meta.put("source_format", "TXT");
+                pages = List.of(new Document(text != null ? text.trim() : "", meta));
             } else {
                 pages = new PagePdfDocumentReader(fileResource).get();
                 if (needsVisionOcr(pages)) {

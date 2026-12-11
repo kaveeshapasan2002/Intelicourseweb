@@ -27,6 +27,7 @@ public class LocalFileStorageService implements FileStorageService {
 
     public static final String PDF_MIME = "application/pdf";
     public static final String PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+    public static final String TXT_MIME = "text/plain";
 
     private final Path rootLocation;
 
@@ -88,6 +89,9 @@ public class LocalFileStorageService implements FileStorageService {
         if (lower.endsWith(".pptx")) {
             return PPTX_MIME;
         }
+        if (lower.endsWith(".txt")) {
+            return TXT_MIME;
+        }
         return PDF_MIME;
     }
 
@@ -131,11 +135,22 @@ public class LocalFileStorageService implements FileStorageService {
         String fileName = file.getOriginalFilename() != null ? file.getOriginalFilename().toLowerCase() : "";
         boolean isPdf = fileName.endsWith(".pdf");
         boolean isPptx = fileName.endsWith(".pptx");
-        if (!isPdf && !isPptx) {
-            throw new BadRequestException("Only PDF (.pdf) and PowerPoint (.pptx) documents are supported");
+        boolean isTxt = fileName.endsWith(".txt");
+        if (!isPdf && !isPptx && !isTxt) {
+            throw new BadRequestException("Only PDF (.pdf), PowerPoint (.pptx), and Text (.txt) documents are supported");
         }
 
         try (InputStream in = file.getInputStream()) {
+            if (isTxt) {
+                // Reject binary files masquerading as .txt by checking the first 4KB for NUL bytes
+                byte[] sample = in.readNBytes(4096);
+                for (byte b : sample) {
+                    if (b == 0x00) {
+                        throw new BadRequestException("Uploaded .txt file appears to be binary rather than plain text");
+                    }
+                }
+                return;
+            }
             byte[] header = new byte[5];
             int read = in.read(header);
             if (isPdf) {

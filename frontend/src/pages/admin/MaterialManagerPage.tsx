@@ -81,10 +81,10 @@ export const MaterialManagerPage: React.FC = () => {
   const addSelectedFiles = (incoming: FileList | File[]) => {
     const valid = Array.from(incoming).filter((f) => {
       const lower = f.name.toLowerCase();
-      return lower.endsWith('.pdf') || lower.endsWith('.pptx');
+      return lower.endsWith('.pdf') || lower.endsWith('.pptx') || lower.endsWith('.txt');
     });
     if (valid.length < incoming.length) {
-      setError('Some files were skipped — only .pdf and .pptx documents are supported.');
+      setError('Some files were skipped — only .pdf, .pptx, and .txt documents are supported.');
     } else {
       setError(null);
     }
@@ -192,8 +192,8 @@ export const MaterialManagerPage: React.FC = () => {
       <div>
         <h1 className="text-2xl font-bold text-slate-900">University Learning Material Manager (RAG)</h1>
         <p className="text-sm text-slate-500 mt-1">
-          Upload one or multiple lecture PDFs, PowerPoint slides (.pptx), tutorials, and lab sheets at once. Documents
-          are extracted, chunked, embedded, and indexed in PostgreSQL pgvector asynchronously.
+          Upload one or multiple lecture PDFs, PowerPoint slides (.pptx), plain text notes (.txt), tutorials, and lab
+          sheets at once. Documents are extracted, chunked, embedded, and indexed in PostgreSQL pgvector asynchronously.
         </p>
       </div>
 
@@ -210,7 +210,7 @@ export const MaterialManagerPage: React.FC = () => {
       <form onSubmit={handleUpload} className="rounded-xl border border-slate-200 bg-white p-6 space-y-4">
         <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
           <FileUp className="h-4 w-4 text-indigo-600" />
-          Upload Academic Documents (PDF / PPTX)
+          Upload Academic Documents (PDF / PPTX / TXT)
         </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -290,7 +290,7 @@ export const MaterialManagerPage: React.FC = () => {
         {/* Multi-file Drag & Drop Zone */}
         <div>
           <label className="block text-xs font-medium text-slate-700 mb-1">
-            Select or Drag &amp; Drop Multiple Files (.pdf, .pptx — up to 50MB each)
+            Select or Drag &amp; Drop Multiple Files (.pdf, .pptx, .txt — up to 50MB each)
           </label>
           <div
             onDragOver={(e) => {
@@ -310,7 +310,7 @@ export const MaterialManagerPage: React.FC = () => {
               ref={fileInputRef}
               type="file"
               multiple
-              accept=".pdf,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+              accept=".pdf,.pptx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain"
               onChange={(e) => {
                 if (e.target.files && e.target.files.length > 0) {
                   addSelectedFiles(e.target.files);
@@ -321,7 +321,7 @@ export const MaterialManagerPage: React.FC = () => {
             />
             <FileUp className="h-7 w-7 text-indigo-500 mx-auto mb-2" />
             <p className="text-sm font-medium text-slate-700">
-              Click to browse or drag &amp; drop multiple PDF / PPTX files here
+              Click to browse or drag &amp; drop multiple PDF / PPTX / TXT files here
             </p>
             <p className="text-xs text-slate-500 mt-1">
               You can select several lecture decks and notes at once — all will be indexed in parallel
