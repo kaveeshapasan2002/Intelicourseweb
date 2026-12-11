@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Clock,
@@ -25,8 +25,23 @@ export const MaterialManagerPage: React.FC = () => {
   const [file, setFile] = useState<File | null>(null);
 
   const [uploading, setUploading] = useState(false);
+  const [loadingSubjects, setLoadingSubjects] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const loadSubjects = async () => {
+    setLoadingSubjects(true);
+    try {
+      const subs = await academicsApi.listSubjects();
+      setSubjects(subs);
+      setSubjectId((prev) => (prev && subs.some((s) => s.id === prev) ? prev : subs[0]?.id || ''));
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'Could not load subjects. Check backend connection and retry.');
+    } finally {
+      setLoadingSubjects(false);
+    }
+  };
 
   const loadMaterials = async () => {
     const list = await materialsApi.list();
@@ -34,10 +49,7 @@ export const MaterialManagerPage: React.FC = () => {
   };
 
   useEffect(() => {
-    academicsApi.listSubjects().then((subs) => {
-      setSubjects(subs);
-      if (subs.length > 0) setSubjectId(subs[0].id);
-    });
+    loadSubjects();
     loadMaterials().catch(() => {});
   }, []);
 
@@ -77,10 +89,11 @@ export const MaterialManagerPage: React.FC = () => {
       });
       setTitle('');
       setFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
       setNotice(
         res.deduplicated
           ? `"${res.title}" is identical to an already indexed document — skipped redundant embedding.`
-          : `Uploaded "${res.title}". Background PDF extraction, chunking, and pgvector embedding started.`
+          : `Uploaded "${res.title}". Background text extraction, chunking, and pgvector embedding started.`
       );
       await loadMaterials();
     } catch (err: any) {
@@ -143,11 +156,15 @@ export const MaterialManagerPage: React.FC = () => {
               }}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
             >
-              {subjects.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.code} — {s.name}
-                </option>
-              ))}
+              {subjects.length === 0 ? (
+                <option value="">{loadingSubjects ? 'Loading subjects...' : 'No subjects available'}</option>
+              ) : (
+                subjects.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.code} — {s.name}
+                  </option>
+                ))
+              )}
             </select>
           </div>
 
@@ -190,7 +207,7 @@ export const MaterialManagerPage: React.FC = () => {
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Defaults to PDF filename if left blank"
+              placeholder="Defaults to filename if left blank"
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
           </div>
@@ -198,6 +215,7 @@ export const MaterialManagerPage: React.FC = () => {
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">PDF or PowerPoint (.pdf, .pptx, max 50MB)</label>
             <input
+              ref={fileInputRef}
               type="file"
               accept=".pdf,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation"
               required
@@ -222,7 +240,10 @@ export const MaterialManagerPage: React.FC = () => {
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
           <h2 className="text-sm font-semibold text-slate-900">Knowledge Base Documents ({materials.length})</h2>
           <button
-            onClick={() => loadMaterials()}
+            onClick={() => {
+              if (subjects.length === 0) loadSubjects();
+              loadMaterials().catch(() => {});
+            }}
             className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800 cursor-pointer"
           >
             <RefreshCw className="h-3.5 w-3.5" /> Refresh Status
