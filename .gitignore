@@ -1,0 +1,21 @@
+# Environment
+.env
+.env.local
+
+# Backend
+backend/target/
+backend/.mvn/
+backend/uploads/
+uploads/
+*.log
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# IDE & OS
+.idea/
+.vscode/
+.DS_Store
+*.iml
