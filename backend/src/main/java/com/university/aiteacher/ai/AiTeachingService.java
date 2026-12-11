@@ -7,6 +7,7 @@ import com.university.aiteacher.entity.*;
 import com.university.aiteacher.exception.AccessDeniedDomainException;
 import com.university.aiteacher.exception.BadRequestException;
 import com.university.aiteacher.exception.ResourceNotFoundException;
+import com.university.aiteacher.learning.ProgressTrackingService;
 import com.university.aiteacher.rag.RagOrchestrationService;
 import com.university.aiteacher.rag.RagProperties;
 import com.university.aiteacher.rag.RetrievedContext;
@@ -41,6 +42,7 @@ public class AiTeachingService {
     private final AcademicService academicService;
     private final RagOrchestrationService ragOrchestrationService;
     private final PromptManagementService promptManagementService;
+    private final ProgressTrackingService progressTrackingService;
     private final RagProperties ragProperties;
     private final ChatClient chatClient;
     private final ObjectMapper objectMapper;
@@ -101,6 +103,8 @@ public class AiTeachingService {
         session.setLastActiveAt(Instant.now());
         sessionRepository.save(session);
 
+        progressTrackingService.recordSessionActivity(student, subject, lecture, topic, "SESSION_STARTED");
+
         return new SessionDetailResponse(toSessionResponse(session), List.of(toMessageResponse(welcomeMsg)));
     }
 
@@ -149,6 +153,10 @@ public class AiTeachingService {
         session.setLastActiveAt(Instant.now());
         sessionRepository.save(session);
 
+        progressTrackingService.recordSessionActivity(
+                session.getStudent(), session.getSubject(), session.getLecture(), session.getTopic(), "MESSAGE_SENT"
+        );
+
         return new TeachingTurnResponse(toMessageResponse(studentMsg), toMessageResponse(aiMsg));
     }
 
@@ -165,7 +173,11 @@ public class AiTeachingService {
         TeachingSession session = loadOwnedSession(userId, sessionId);
         session.setStatus(SessionStatus.COMPLETED);
         session.setLastActiveAt(Instant.now());
-        return toSessionResponse(sessionRepository.save(session));
+        TeachingSession saved = sessionRepository.save(session);
+        progressTrackingService.recordSessionActivity(
+                saved.getStudent(), saved.getSubject(), saved.getLecture(), saved.getTopic(), "SESSION_COMPLETED"
+        );
+        return toSessionResponse(saved);
     }
 
     @Transactional(readOnly = true)
