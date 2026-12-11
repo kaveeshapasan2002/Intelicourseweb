@@ -110,8 +110,8 @@ export const MaterialManagerPage: React.FC = () => {
       <div>
         <h1 className="text-2xl font-bold text-slate-900">University Learning Material Manager (RAG)</h1>
         <p className="text-sm text-slate-500 mt-1">
-          Upload official lecture PDFs, tutorials, and lab sheets. Documents are extracted, chunked, embedded, and
-          indexed in PostgreSQL pgvector asynchronously.
+          Upload official lecture PDFs, PowerPoint slides (.pptx), tutorials, and lab sheets. Documents are extracted,
+          chunked, embedded, and indexed in PostgreSQL pgvector asynchronously.
         </p>
       </div>
 
@@ -128,7 +128,7 @@ export const MaterialManagerPage: React.FC = () => {
       <form onSubmit={handleUpload} className="rounded-xl border border-slate-200 bg-white p-6 space-y-4">
         <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
           <FileUp className="h-4 w-4 text-indigo-600" />
-          Upload Academic PDF
+          Upload Academic Document (PDF / PPTX)
         </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -196,10 +196,10 @@ export const MaterialManagerPage: React.FC = () => {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">PDF File (max 50MB)</label>
+            <label className="block text-xs font-medium text-slate-700 mb-1">PDF or PowerPoint (.pdf, .pptx, max 50MB)</label>
             <input
               type="file"
-              accept="application/pdf,.pdf"
+              accept=".pdf,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation"
               required
               onChange={(e) => setFile(e.target.files?.[0] || null)}
               className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-indigo-50 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-indigo-700"

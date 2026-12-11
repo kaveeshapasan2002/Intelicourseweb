@@ -25,6 +25,9 @@ import java.util.UUID;
 @Service
 public class LocalFileStorageService implements FileStorageService {
 
+    public static final String PDF_MIME = "application/pdf";
+    public static final String PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+
     private final Path rootLocation;
 
     public LocalFileStorageService(@Value("${app.storage.upload-dir:./uploads}") String uploadDir) {
@@ -56,8 +59,8 @@ public class LocalFileStorageService implements FileStorageService {
     }
 
     @Override
-    public String storePdf(MultipartFile file, String subDirectory) {
-        validatePdfFile(file);
+    public String storeMaterial(MultipartFile file, String subDirectory) {
+        validateSupportedDocument(file);
         String originalName = StringUtils.cleanPath(
                 file.getOriginalFilename() != null ? file.getOriginalFilename() : "document.pdf"
         );
@@ -75,8 +78,17 @@ public class LocalFileStorageService implements FileStorageService {
             }
             return rootLocation.relativize(destination).toString();
         } catch (IOException ex) {
-            throw new StorageException("Failed to store PDF file " + originalName, ex);
+            throw new StorageException("Failed to store document file " + originalName, ex);
         }
+    }
+
+    @Override
+    public String detectContentType(String fileName) {
+        String lower = fileName != null ? fileName.toLowerCase() : "";
+        if (lower.endsWith(".pptx")) {
+            return PPTX_MIME;
+        }
+        return PDF_MIME;
     }
 
     @Override
@@ -112,20 +124,29 @@ public class LocalFileStorageService implements FileStorageService {
         }
     }
 
-    private void validatePdfFile(MultipartFile file) {
+    private void validateSupportedDocument(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new BadRequestException("Uploaded file is empty");
         }
         String fileName = file.getOriginalFilename() != null ? file.getOriginalFilename().toLowerCase() : "";
-        if (!fileName.endsWith(".pdf")) {
-            throw new BadRequestException("Only PDF documents (.pdf) are supported");
+        boolean isPdf = fileName.endsWith(".pdf");
+        boolean isPptx = fileName.endsWith(".pptx");
+        if (!isPdf && !isPptx) {
+            throw new BadRequestException("Only PDF (.pdf) and PowerPoint (.pptx) documents are supported");
         }
-        // Verify PDF magic header (%PDF-)
+
         try (InputStream in = file.getInputStream()) {
             byte[] header = new byte[5];
             int read = in.read(header);
-            if (read < 5 || !new String(header).equals("%PDF-")) {
-                throw new BadRequestException("Uploaded file is not a valid PDF document");
+            if (isPdf) {
+                if (read < 5 || !new String(header).equals("%PDF-")) {
+                    throw new BadRequestException("Uploaded file is not a valid PDF document");
+                }
+            } else {
+                // PPTX files are OpenXML ZIP archives starting with PK\x03\x04
+                if (read < 4 || header[0] != 0x50 || header[1] != 0x4B || header[2] != 0x03 || header[3] != 0x04) {
+                    throw new BadRequestException("Uploaded file is not a valid PowerPoint (.pptx) document");
+                }
             }
         } catch (IOException ex) {
             throw new StorageException("Could not read uploaded file for validation", ex);

@@ -22,6 +22,7 @@ public class DocumentIngestionService {
 
     private final LearningMaterialRepository materialRepository;
     private final FileStorageService fileStorageService;
+    private final PptxDocumentExtractor pptxDocumentExtractor;
     private final DocumentChunkingService chunkingService;
     private final EmbeddingService embeddingService;
 
@@ -42,16 +43,18 @@ public class DocumentIngestionService {
             material.setErrorMessage(null);
             materialRepository.save(material);
 
-            log.info("Starting PDF ingestion for materialId={}, file={}", materialId, material.getFileName());
-            Resource pdfResource = fileStorageService.loadAsResource(material.getStoragePath());
+            log.info("Starting document ingestion for materialId={}, file={}", materialId, material.getFileName());
+            Resource fileResource = fileStorageService.loadAsResource(material.getStoragePath());
 
-            PagePdfDocumentReader pdfReader = new PagePdfDocumentReader(pdfResource);
-            List<Document> pages = pdfReader.get();
+            boolean isPptx = material.getFileName() != null && material.getFileName().toLowerCase().endsWith(".pptx");
+            List<Document> pages = isPptx
+                    ? pptxDocumentExtractor.extractSlides(fileResource)
+                    : new PagePdfDocumentReader(fileResource).get();
             int pageCount = pages.size();
 
             List<Document> chunks = chunkingService.chunkAndEnrich(pages, material);
             if (chunks.isEmpty()) {
-                throw new IllegalStateException("No extractable text found in PDF (scanned image PDFs require OCR)");
+                throw new IllegalStateException("No extractable text found in uploaded document (image-only slides/PDFs require OCR)");
             }
 
             // Replace any prior vectors for this material cleanly

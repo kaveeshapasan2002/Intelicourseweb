@@ -86,8 +86,11 @@ public class MaterialController {
     ) {
         LearningMaterialService.DownloadPayload payload =
                 materialService.downloadMaterial(materialId, principal.getId(), principal.getRole());
+        MediaType mediaType = MediaType.parseMediaType(
+                payload.contentType() != null ? payload.contentType() : MediaType.APPLICATION_PDF_VALUE
+        );
         return ResponseEntity.ok()
-                .contentType(MediaType.APPLICATION_PDF)
+                .contentType(mediaType)
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + payload.fileName() + "\"")
                 .body(payload.resource());
     }

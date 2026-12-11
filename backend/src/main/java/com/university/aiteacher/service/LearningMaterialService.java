@@ -70,19 +70,21 @@ public class LearningMaterialService {
         }
 
         String subDir = subject.getCode().toLowerCase();
-        String storagePath = fileStorageService.storePdf(file, subDir);
+        String storagePath = fileStorageService.storeMaterial(file, subDir);
+        String originalFileName = file.getOriginalFilename() != null ? file.getOriginalFilename() : "document.pdf";
+        String detectedContentType = fileStorageService.detectContentType(originalFileName);
 
         String effectiveTitle = (title != null && !title.isBlank())
                 ? title.trim()
-                : stripExtension(file.getOriginalFilename());
+                : stripExtension(originalFileName);
 
         LearningMaterial material = LearningMaterial.builder()
                 .subject(subject)
                 .lecture(lecture)
                 .uploadedBy(uploader)
                 .title(effectiveTitle)
-                .fileName(file.getOriginalFilename() != null ? file.getOriginalFilename() : "document.pdf")
-                .contentType("application/pdf")
+                .fileName(originalFileName)
+                .contentType(detectedContentType)
                 .fileSizeBytes(file.getSize())
                 .storagePath(storagePath)
                 .sha256Hash(sha256)
@@ -190,7 +192,7 @@ public class LearningMaterialService {
                 .orElseThrow(() -> new ResourceNotFoundException("Learning material not found"));
         academicService.assertCanAccessSubject(userId, role, m.getSubject().getId());
         Resource resource = fileStorageService.loadAsResource(m.getStoragePath());
-        return new DownloadPayload(m.getFileName(), resource);
+        return new DownloadPayload(m.getFileName(), m.getContentType(), resource);
     }
 
     private void scheduleIngestionAfterCommit(UUID materialId) {
@@ -237,5 +239,5 @@ public class LearningMaterialService {
         );
     }
 
-    public record DownloadPayload(String fileName, Resource resource) {}
+    public record DownloadPayload(String fileName, String contentType, Resource resource) {}
 }
