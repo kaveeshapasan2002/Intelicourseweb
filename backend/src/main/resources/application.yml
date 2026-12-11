@@ -37,14 +37,18 @@ spring:
 
   ai:
     openai:
+      base-url: ${OPENAI_BASE_URL:https://api.openai.com}
       api-key: ${OPENAI_API_KEY:demo-key-replace-me}
       chat:
+        completions-path: ${OPENAI_CHAT_COMPLETIONS_PATH:/v1/chat/completions}
         options:
           model: ${OPENAI_CHAT_MODEL:gpt-4o-mini}
           temperature: 0.4
       embedding:
+        embeddings-path: ${OPENAI_EMBEDDINGS_PATH:/v1/embeddings}
         options:
           model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
+          dimensions: ${OPENAI_EMBEDDING_DIMENSIONS:1536}
     vectorstore:
       pgvector:
         index-type: HNSW
