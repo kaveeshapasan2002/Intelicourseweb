@@ -23,6 +23,7 @@ public class DocumentIngestionService {
     private final LearningMaterialRepository materialRepository;
     private final FileStorageService fileStorageService;
     private final PptxDocumentExtractor pptxDocumentExtractor;
+    private final PdfVisionOcrExtractor pdfVisionOcrExtractor;
     private final DocumentChunkingService chunkingService;
     private final EmbeddingService embeddingService;
 
@@ -47,14 +48,21 @@ public class DocumentIngestionService {
             Resource fileResource = fileStorageService.loadAsResource(material.getStoragePath());
 
             boolean isPptx = material.getFileName() != null && material.getFileName().toLowerCase().endsWith(".pptx");
-            List<Document> pages = isPptx
-                    ? pptxDocumentExtractor.extractSlides(fileResource)
-                    : new PagePdfDocumentReader(fileResource).get();
+            List<Document> pages;
+            if (isPptx) {
+                pages = pptxDocumentExtractor.extractSlides(fileResource);
+            } else {
+                pages = new PagePdfDocumentReader(fileResource).get();
+                if (needsVisionOcr(pages)) {
+                    log.info("PDF materialId={} appears scanned/handwritten; falling back to multimodal Vision OCR", materialId);
+                    pages = pdfVisionOcrExtractor.extractScannedPages(fileResource);
+                }
+            }
             int pageCount = pages.size();
 
             List<Document> chunks = chunkingService.chunkAndEnrich(pages, material);
             if (chunks.isEmpty()) {
-                throw new IllegalStateException("No extractable text found in uploaded document (image-only slides/PDFs require OCR)");
+                throw new IllegalStateException("No extractable text found in uploaded document even after Vision OCR");
             }
 
             // Replace any prior vectors for this material cleanly
@@ -74,6 +82,16 @@ public class DocumentIngestionService {
             material.setErrorMessage(truncate(ex.getMessage(), 1000));
             materialRepository.save(material);
         }
+    }
+
+    private boolean needsVisionOcr(List<Document> pages) {
+        if (pages == null || pages.isEmpty()) {
+            return true;
+        }
+        long emptyOrSparsePages = pages.stream()
+                .filter(p -> p.getText() == null || p.getText().trim().length() < 30)
+                .count();
+        return emptyOrSparsePages >= Math.ceil(pages.size() * 0.5);
     }
 
     private String truncate(String msg, int maxLen) {
