@@ -1,5 +1,7 @@
 package com.university.aiteacher.rag;
 
+import jakarta.annotation.PostConstruct;
+import org.apache.poi.openxml4j.util.ZipSecureFile;
 import org.apache.poi.xslf.usermodel.*;
 import org.springframework.ai.document.Document;
 import org.springframework.core.io.Resource;
@@ -14,6 +16,13 @@ import java.util.Map;
 
 @Service
 public class PptxDocumentExtractor {
+
+    @PostConstruct
+    void configureZipLimits() {
+        // Vector drawings/equations (.emf/.wmf) in PowerPoint slides often compress below POI's 0.01 default ratio
+        ZipSecureFile.setMinInflateRatio(0.001);
+        ZipSecureFile.setMaxEntrySize(100L * 1024 * 1024);
+    }
 
     public List<Document> extractSlides(Resource pptxResource) throws IOException {
         List<Document> slideDocs = new ArrayList<>();
