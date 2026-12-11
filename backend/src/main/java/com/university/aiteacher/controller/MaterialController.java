@@ -43,6 +43,23 @@ public class MaterialController {
         return ResponseEntity.status(status).body(response);
     }
 
+    @PostMapping(value = "/upload/batch", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('ADMIN','LECTURER')")
+    public ResponseEntity<List<MaterialResponse>> uploadBatch(
+            @AuthenticationPrincipal CustomUserDetails principal,
+            @RequestParam UUID subjectId,
+            @RequestParam(required = false) UUID lectureId,
+            @RequestParam(defaultValue = "LECTURE_NOTES") MaterialType materialType,
+            @RequestPart("files") List<MultipartFile> files
+    ) {
+        List<MaterialResponse> results = files.stream()
+                .map(file -> materialService.uploadMaterial(
+                        principal.getId(), subjectId, lectureId, null, materialType, file
+                ))
+                .toList();
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(results);
+    }
+
     @GetMapping
     public ResponseEntity<List<MaterialResponse>> list(
             @RequestParam(required = false) UUID subjectId,

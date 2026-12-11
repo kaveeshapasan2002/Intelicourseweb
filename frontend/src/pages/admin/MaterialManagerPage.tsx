@@ -8,6 +8,7 @@ import {
   FileUp,
   RefreshCw,
   Trash2,
+  X,
   XCircle,
 } from 'lucide-react';
 import { academicsApi, materialsApi } from '../../api/client';
@@ -22,9 +23,13 @@ export const MaterialManagerPage: React.FC = () => {
   const [lectureId, setLectureId] = useState('');
   const [title, setTitle] = useState('');
   const [materialType, setMaterialType] = useState<MaterialType>('LECTURE_NOTES');
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  const [dragActive, setDragActive] = useState(false);
 
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number; fileName: string } | null>(
+    null
+  );
   const [loadingSubjects, setLoadingSubjects] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -73,33 +78,92 @@ export const MaterialManagerPage: React.FC = () => {
     return () => clearInterval(timer);
   }, [materials]);
 
+  const addSelectedFiles = (incoming: FileList | File[]) => {
+    const valid = Array.from(incoming).filter((f) => {
+      const lower = f.name.toLowerCase();
+      return lower.endsWith('.pdf') || lower.endsWith('.pptx');
+    });
+    if (valid.length < incoming.length) {
+      setError('Some files were skipped — only .pdf and .pptx documents are supported.');
+    } else {
+      setError(null);
+    }
+    setFiles((prev) => {
+      const existingKeys = new Set(prev.map((f) => `${f.name}-${f.size}`));
+      const uniqueNew = valid.filter((f) => !existingKeys.has(`${f.name}-${f.size}`));
+      return [...prev, ...uniqueNew];
+    });
+  };
+
+  const removeFile = (index: number) => {
+    setFiles((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragActive(false);
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      addSelectedFiles(e.dataTransfer.files);
+    }
+  };
+
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!subjectId || !file) return;
+    if (!subjectId || files.length === 0) return;
     setError(null);
     setNotice(null);
     setUploading(true);
+
+    let queuedCount = 0;
+    let deduplicatedCount = 0;
+    const failedFiles: string[] = [];
+
     try {
-      const res = await materialsApi.upload({
-        subjectId,
-        lectureId: lectureId || undefined,
-        title: title.trim() || undefined,
-        materialType,
-        file,
-      });
+      for (let i = 0; i < files.length; i++) {
+        const f = files[i];
+        setUploadProgress({ current: i + 1, total: files.length, fileName: f.name });
+        try {
+          const res = await materialsApi.upload({
+            subjectId,
+            lectureId: lectureId || undefined,
+            title: files.length === 1 && title.trim() ? title.trim() : undefined,
+            materialType,
+            file: f,
+          });
+          if (res.deduplicated) {
+            deduplicatedCount++;
+          } else {
+            queuedCount++;
+          }
+        } catch (err: any) {
+          const reason = err.response?.data?.message || 'Upload failed';
+          failedFiles.push(`${f.name} (${reason})`);
+        }
+      }
+
       setTitle('');
-      setFile(null);
+      setFiles([]);
       if (fileInputRef.current) fileInputRef.current.value = '';
-      setNotice(
-        res.deduplicated
-          ? `"${res.title}" is identical to an already indexed document — skipped redundant embedding.`
-          : `Uploaded "${res.title}". Background text extraction, chunking, and pgvector embedding started.`
-      );
+
+      const summaryParts: string[] = [];
+      if (queuedCount > 0) {
+        summaryParts.push(
+          `${queuedCount} ${queuedCount === 1 ? 'document' : 'documents'} queued for RAG extraction & embedding`
+        );
+      }
+      if (deduplicatedCount > 0) {
+        summaryParts.push(`${deduplicatedCount} already indexed (skipped duplicate)`);
+      }
+      if (summaryParts.length > 0) {
+        setNotice(summaryParts.join(' • ') + '.');
+      }
+      if (failedFiles.length > 0) {
+        setError(`Failed to upload ${failedFiles.length} file(s): ${failedFiles.join('; ')}`);
+      }
       await loadMaterials();
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Upload failed');
     } finally {
       setUploading(false);
+      setUploadProgress(null);
     }
   };
 
@@ -118,13 +182,18 @@ export const MaterialManagerPage: React.FC = () => {
     setMaterials((prev) => prev.filter((m) => m.id !== id));
   };
 
+  const formatSize = (bytes: number) => {
+    if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  };
+
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-slate-900">University Learning Material Manager (RAG)</h1>
         <p className="text-sm text-slate-500 mt-1">
-          Upload official lecture PDFs, PowerPoint slides (.pptx), tutorials, and lab sheets. Documents are extracted,
-          chunked, embedded, and indexed in PostgreSQL pgvector asynchronously.
+          Upload one or multiple lecture PDFs, PowerPoint slides (.pptx), tutorials, and lab sheets at once. Documents
+          are extracted, chunked, embedded, and indexed in PostgreSQL pgvector asynchronously.
         </p>
       </div>
 
@@ -141,7 +210,7 @@ export const MaterialManagerPage: React.FC = () => {
       <form onSubmit={handleUpload} className="rounded-xl border border-slate-200 bg-white p-6 space-y-4">
         <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
           <FileUp className="h-4 w-4 text-indigo-600" />
-          Upload Academic Document (PDF / PPTX)
+          Upload Academic Documents (PDF / PPTX)
         </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -200,38 +269,133 @@ export const MaterialManagerPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">Document Title (Optional)</label>
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Defaults to filename if left blank"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
+        <div>
+          <label className="block text-xs font-medium text-slate-700 mb-1">
+            Document Title (Optional — single file only)
+          </label>
+          <input
+            type="text"
+            disabled={files.length > 1}
+            value={files.length > 1 ? '' : title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder={
+              files.length > 1
+                ? 'Multiple files selected — each file will use its own filename as title'
+                : 'Defaults to filename if left blank'
+            }
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-50 disabled:text-slate-400"
+          />
+        </div>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">PDF or PowerPoint (.pdf, .pptx, max 50MB)</label>
+        {/* Multi-file Drag & Drop Zone */}
+        <div>
+          <label className="block text-xs font-medium text-slate-700 mb-1">
+            Select or Drag &amp; Drop Multiple Files (.pdf, .pptx — up to 50MB each)
+          </label>
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragActive(true);
+            }}
+            onDragLeave={() => setDragActive(false)}
+            onDrop={handleDrop}
+            onClick={() => fileInputRef.current?.click()}
+            className={`rounded-xl border-2 border-dashed p-6 text-center transition-colors cursor-pointer ${
+              dragActive
+                ? 'border-indigo-500 bg-indigo-50/70'
+                : 'border-slate-300 bg-slate-50/60 hover:border-indigo-400 hover:bg-indigo-50/30'
+            }`}
+          >
             <input
               ref={fileInputRef}
               type="file"
+              multiple
               accept=".pdf,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation"
-              required
-              onChange={(e) => setFile(e.target.files?.[0] || null)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-indigo-50 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-indigo-700"
+              onChange={(e) => {
+                if (e.target.files && e.target.files.length > 0) {
+                  addSelectedFiles(e.target.files);
+                }
+                e.target.value = '';
+              }}
+              className="hidden"
             />
+            <FileUp className="h-7 w-7 text-indigo-500 mx-auto mb-2" />
+            <p className="text-sm font-medium text-slate-700">
+              Click to browse or drag &amp; drop multiple PDF / PPTX files here
+            </p>
+            <p className="text-xs text-slate-500 mt-1">
+              You can select several lecture decks and notes at once — all will be indexed in parallel
+            </p>
           </div>
+
+          {files.length > 0 && (
+            <div className="mt-3 space-y-2">
+              <div className="flex items-center justify-between text-xs text-slate-600">
+                <span className="font-semibold">
+                  {files.length} {files.length === 1 ? 'file' : 'files'} ready to upload
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setFiles([])}
+                  className="text-red-600 hover:text-red-700 font-medium cursor-pointer"
+                >
+                  Clear all
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1">
+                {files.map((f, idx) => (
+                  <div
+                    key={`${f.name}-${f.size}-${idx}`}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <FileText className="h-4 w-4 text-indigo-600 shrink-0" />
+                      <span className="truncate font-medium text-slate-800">{f.name}</span>
+                      <span className="text-slate-400 shrink-0">({formatSize(f.size)})</span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={uploading}
+                      onClick={() => removeFile(idx)}
+                      className="text-slate-400 hover:text-red-600 cursor-pointer shrink-0"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
+
+        {uploadProgress && (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs font-medium text-indigo-700">
+              <span className="truncate">
+                Uploading {uploadProgress.current} of {uploadProgress.total}: {uploadProgress.fileName}
+              </span>
+              <span>{Math.round((uploadProgress.current / uploadProgress.total) * 100)}%</span>
+            </div>
+            <div className="h-2 w-full rounded-full bg-indigo-100 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-indigo-600 transition-all"
+                style={{ width: `${Math.round((uploadProgress.current / uploadProgress.total) * 100)}%` }}
+              />
+            </div>
+          </div>
+        )}
 
         <button
           type="submit"
-          disabled={uploading || !file || !subjectId}
+          disabled={uploading || files.length === 0 || !subjectId}
           className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60 cursor-pointer"
         >
           <FileUp className="h-4 w-4" />
-          {uploading ? 'Uploading & Queueing Ingestion...' : 'Upload & Index for RAG'}
+          {uploading
+            ? `Uploading (${uploadProgress?.current ?? 1}/${uploadProgress?.total ?? files.length})...`
+            : files.length > 1
+            ? `Upload & Index ${files.length} Documents for RAG`
+            : 'Upload & Index for RAG'}
         </button>
       </form>
 
@@ -252,7 +416,7 @@ export const MaterialManagerPage: React.FC = () => {
 
         {materials.length === 0 ? (
           <div className="p-10 text-center text-sm text-slate-500">
-            No academic PDFs uploaded yet. Upload your first lecture notes above to power RAG teaching.
+            No academic documents uploaded yet. Upload your first PDF or PPTX lecture slides above to power RAG teaching.
           </div>
         ) : (
           <div className="overflow-x-auto">
